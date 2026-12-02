@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pygrit"
+version = "0.1.0"
+description = "pygrit: test-lab harness — descobre e executa casos de teste automaticamente, zero dependências"
+requires-python = ">=3.9"
+readme = "README.md"
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[tool.setuptools]
+packages = ["pygrit", "pygrit.test_lab", "pygrit.scripts"]

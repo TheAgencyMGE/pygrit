@@ -1,0 +1,75 @@
+"""Descoberta automática de casos de teste a partir de módulos ``test_*.py``.
+
+Zero dependências: usa apenas a biblioteca padrão (importlib, inspect,
+Path.rglob).
+
+Exemplo:
+
+    from pygrit.all_tests import discover
+
+    casos = discover("tests")  # lista de callables
+    for caso in casos:
+        caso()
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import inspect
+import sys
+from pathlib import Path
+
+
+# --------------------------------------------------------------------------- #
+# Constantes
+# --------------------------------------------------------------------------- #
+MODULE_PREFIX = "pygrit_discovered_"
+TEST_METHOD_PREFIX = "test_"
+
+
+# --------------------------------------------------------------------------- #
+# Importação de um módulo a partir de um arquivo
+# --------------------------------------------------------------------------- #
+def _import_module(path: Path):
+    """Importa um arquivo ``path`` como um módulo sem depender do sys.path."""
+    module_name = f"{MODULE_PREFIX}{path.stem}"
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:  # pragma: no cover - impossível
+        raise ImportError(f"não foi possível carregar o módulo: {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+# --------------------------------------------------------------------------- #
+# API pública
+# --------------------------------------------------------------------------- #
+def discover(root: str | Path = ".", pattern: str = "test_*.py") -> list:
+    """Descobre casos de teste num diretório.
+
+    Retorna uma lista de *callables* coletados de:
+
+    * funções e métodos cujo nome começa com ``test_``;
+    * métodos de classes cujo nome começa com ``test_``.
+
+    Arquivos que começam com um underscore (``_``) são ignorados, assim
+    como módulos sem casos.
+    """
+    root = Path(root)
+    cases: list = []
+
+    for path in sorted(root.rglob(pattern)):
+        if path.name.startswith("_"):
+            continue
+
+        module = _import_module(path)
+
+        for name, obj in sorted(vars(module).items()):
+            if name.startswith("_"):
+                continue
+
+            if inspect.isfunction(obj) and name.startswith(TEST_METHOD_PREFIX):
+                cases.append(obj)
+
+    return cases
