@@ -46,6 +46,52 @@ def test_skips_broken_module_but_still_discovers_valid_ones(tmp_path):
     assert len(cases) == 1
 
 
+def test_discover_reports_skipped_module_via_callback(tmp_path):
+    """Issue #10: módulos ignorados devem ser notificados via on_skip."""
+    (tmp_path / "test_good.py").write_text(
+        "def test_ok() -> None:\n    assert True\n", encoding="utf-8"
+    )
+    (tmp_path / "test_broken.py").write_text(
+        "import modulo_inexistente_xyz\n", encoding="utf-8"
+    )
+    skipped = []
+
+    cases = discover(root=tmp_path, on_skip=lambda path, exc: skipped.append((path, exc)))
+
+    assert [c.__name__ for c in cases] == ["test_ok"]
+    assert len(skipped) == 1
+    assert skipped[0][0].name == "test_broken.py"
+    assert isinstance(skipped[0][1], ImportError)
+
+
+def test_discover_reports_syntax_error_via_callback(tmp_path):
+    (tmp_path / "test_good.py").write_text(
+        "def test_ok() -> None:\n    assert True\n", encoding="utf-8"
+    )
+    (tmp_path / "test_broken.py").write_text("def test(:\n", encoding="utf-8")
+    skipped = []
+
+    cases = discover(root=tmp_path, on_skip=lambda path, exc: skipped.append((path, exc)))
+
+    assert [c.__name__ for c in cases] == ["test_ok"]
+    assert len(skipped) == 1
+    assert skipped[0][0].name == "test_broken.py"
+    assert isinstance(skipped[0][1], SyntaxError)
+
+
+def test_discover_without_callback_keeps_current_behavior(tmp_path):
+    (tmp_path / "test_good.py").write_text(
+        "def test_ok() -> None:\n    assert True\n", encoding="utf-8"
+    )
+    (tmp_path / "test_broken.py").write_text(
+        "import modulo_inexistente_xyz\n", encoding="utf-8"
+    )
+
+    cases = discover(root=tmp_path)
+
+    assert [c.__name__ for c in cases] == ["test_ok"]
+
+
 def test_discovers_class_methods(tmp_path):
     """Métodos de classes ``test_*`` são descobertos como casos próprios,
     nomeados ``Classe.metodo`` (conforme README/docstring)."""

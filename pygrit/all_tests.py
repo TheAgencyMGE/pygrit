@@ -92,7 +92,11 @@ def _class_case(cls: type, method_name: str) -> Callable[[], object]:
 # --------------------------------------------------------------------------- #
 # API pública
 # --------------------------------------------------------------------------- #
-def discover(root: str | Path = ".", pattern: str = "test_*.py") -> list:
+def discover(
+    root: str | Path = ".",
+    pattern: str = "test_*.py",
+    on_skip: Callable[[Path, BaseException], None] | None = None,
+) -> list:
     """Descobre casos de teste num diretório.
 
     Retorna uma lista de *callables* coletados de:
@@ -104,6 +108,8 @@ def discover(root: str | Path = ".", pattern: str = "test_*.py") -> list:
     Arquivos que começam com um underscore (``_``) são ignorados, assim
     como módulos sem casos. Um módulo que falha ao importar (sintaxe ou
     dependência ausente) é ignorado: não deve travar a descoberta dos demais.
+    Quando ``on_skip`` é fornecido, recebe ``(path, exc)`` para cada módulo
+    ignorado, permitindo relatar falhas de importação sem alterar a descoberta.
     """
     root = Path(root)
     cases: list = []
@@ -114,9 +120,12 @@ def discover(root: str | Path = ".", pattern: str = "test_*.py") -> list:
 
         try:
             module = _import_module(path)
-        except Exception:
+        except Exception as exc:  # noqa: BLE001 - módulo quebrado não pode travar a descoberta
             # Módulo quebrado: ignora e segue para os demais (um arquivo com
-            # erro não pode impedir a descoberta do resto).
+            # erro não pode impedir a descoberta do resto), mas avisa quem
+            # pediu para ser avisado (issue #10).
+            if on_skip is not None:
+                on_skip(path, exc)
             continue
 
         for name, obj in sorted(vars(module).items()):
